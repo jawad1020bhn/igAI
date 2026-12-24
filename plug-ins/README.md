@@ -1,11 +1,5 @@
 # Motion plug-ins
 
-> Installed into **igAI** from
-> [`jawad1020bhn/content-plug`](https://github.com/jawad1020bhn/content-plug/tree/main/plug-ins)
-> (`main` @ `c0b9aebb68dc7daebb5b19e0412c51029e3ce91c`, 2026-12-24). Submodule pins, the
-> MotionSmith bundle, the toolkit lockfile, and the install scripts are unchanged from upstream;
-> only links to upstream-only paths (`tools/`, `subagent.md`, root `setup.sh`) were adjusted for igAI.
-
 These paths contain the **full source trees** when installed, not just install links:
 
 | Folder | Contents | Versioning |
@@ -22,21 +16,16 @@ A clone made with `git clone --recurse-submodules` includes all three open-sourc
 Git checkout, run from the repository root:
 
 ```sh
+./setup.sh                         # FFmpeg, FFprobe, and the Python environment
 bash plug-ins/install.sh            # populate the full pinned source trees
 bash plug-ins/install.sh --runtime  # also install the CLI, browser toolkit, and Lemo core
 ```
 
-Prerequisites (not installed by the script above): Node.js 22.19+ (for the pinned HyperFrames CLI
-0.10.10), Python 3.11+, and FFmpeg/FFprobe for video work. The three submodule trees total
-~480 MiB checked out (HyperFrames ~319 MiB, Lemo Opuscar ~136 MiB, MotionMaxxing ~25 MiB), so a
-plain clone only records the pins — run `install.sh` when you actually need a tree locally.
-
 The three source checkouts are normal Git submodules; developers can browse the files directly without
 using the CLI or installing every optional dependency in the upstream monorepos. The shared toolkit
-provides the pinned HyperFrames CLI and headless Chromium for local renders, and the MotionMaxxing
-browser runtime is read directly from its source checkout. (The upstream Framewright/HyperFrames
-recipe launcher scripts that used this toolkit live in content-plug's `tools/renderers/` and are not
-included in igAI.)
+is enough for the repository's [Framewright](../tools/renderers/slot015-framewright/README.md) and
+[HyperFrames](../tools/renderers/slot015-v12/README.md) recipes. Their launcher scripts use the same
+local toolkit, and the MotionMaxxing browser runtime is read directly from its source checkout.
 
 Lemo Opuscar's core runtime lives inside its own checkout, with `LIB=plug-ins/lemo-opuscar`. The
 installer uses the shared toolkit's Chromium through `PLAYWRIGHT_CHROME` because the Playwright browser
@@ -53,9 +42,7 @@ The extracted MotionSmith bundle is included in the working tree; no ZIP or sepa
 needed. Keep the bundle and its license notices intact, and do not distribute it beyond authorized
 access. Local toolkit dependencies may disappear in a new sandbox; reinstall with `--runtime`.
 
-For agent guidance, see the checked-in `.agents/skills/` in this repo (blue-grid, claude-reel-maker,
-glow-world, red-relief, remotion-best-practices — see `skills-lock.json`), the MotionSmith engine
-guide at [`motionsmith-extract/engine/SKILL.md`](motionsmith-extract/engine/SKILL.md), and — once
-installed — `hyperframes/skills/hyperframes/SKILL.md`, `motionmaxxing/SKILL.md`, and
-`lemo-opuscar/AGENTS.md`. The upstream Motion Director playbook (`subagent.md` in content-plug) and
-its Remotion/renderer recipes under `tools/` are not included in igAI.
+For agent guidance, see the checked-in `.agents/skills/` and the [Motion Director playbook](../subagent.md).
+For Remotion, run `npm ci` in `tools/renderers/remotion/` using the
+[Remotion recipe](../tools/renderers/remotion/README.md). For a retained video, start with the
+[recipe index](../tools/README.md); the repository check does not require any motion tools.
