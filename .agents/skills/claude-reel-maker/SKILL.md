@@ -8,6 +8,10 @@ description: يخلّي Claude Code ينتج ريل إنستغرام كامل ب
 > هذي الطريقة اللي انسوى فيها ريل «أنا Claude… وسويت هالريل» على @tazmkw.
 > تشتغل في **Claude Code** (لازم يقدر يشغّل أوامر على جهازك). الإنسان يكتب سطر واحد ويوافق — الباقي على Claude.
 
+## Plug-ins (this repo)
+
+Follow the instructions in `plug-ins/README.md` and use everything contained in `plug-ins/`. For each plug-in there, read and follow its own entry-point guide (`SKILL.md` / `AGENTS.md`) before using it.
+
 ## اللي تحتاجه (مرة وحدة)
 - **Node 20+** و**ffmpeg** و**Python 3.10+**.
 - مشروع **Remotion**: `npx create-video@latest` (أو خلّ Claude يسويه لك).
