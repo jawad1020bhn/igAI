@@ -3,19 +3,21 @@
 
 Video is 17.11s, audio is 45.65s, so the picture is expanded 2.67x with
 slow-motion mechanism closeups, reverse/reset segments, punch-in crops and
-slow push-ins (each repeat reframed differently), cut on the voice pauses
-found by RMS analysis of 1.wav. Sound effects are synthesized (clicks,
-whooshes, pops, booms, risers) and mixed under the voice, mastered to -14 LUFS.
+slow push-ins (each repeat reframed differently), cut frame-accurately on
+the voice pauses found by RMS analysis of 1.wav so picture cuts land in
+the voice gaps (audio starts at t=0 with the first frame).
+
+v2 (per user request): sound effects reduced (half level, no risers),
+English caption/text overlays removed, progress bar removed. Synthesized
+clicks/whooshes/pops/booms sit quietly under the voice; mastered to -14 LUFS.
 
 Re-run:  .venv/bin/python reels/1/build_reel.py
-Needs:   .venv/bin/ffmpeg + ffprobe (see AGENTS.md), DejaVu Sans Bold.
-Intermediates go to /tmp/reel1/ (not committed). No transcript is invented:
-on-screen text is titles/labels about what is on screen, not captions.
+Needs:   .venv/bin/ffmpeg + ffprobe (see AGENTS.md).
+Intermediates go to /tmp/reel1/ (not committed).
 """
 import subprocess, wave, sys, math
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 FF = ROOT / ".venv/bin/ffmpeg"
@@ -23,9 +25,7 @@ SRC = ROOT / "inputs/1.mp4"
 OUT = ROOT / "outputs/1_viral_reel.mp4"
 TMP = Path("/tmp/reel1"); TMP.mkdir(parents=True, exist_ok=True)
 SHOTS = TMP / "shots"; SHOTS.mkdir(exist_ok=True)
-OVL = TMP / "overlays"; OVL.mkdir(exist_ok=True)
 FPS = 30
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 def run(cmd):
     print("+", " ".join(cmd[1:4]), "...", flush=True)
@@ -54,10 +54,12 @@ SHOTS_PLAN = [
 TOTAL = 45.65
 
 def render_shots():
-    files = []
+    files = []; total_frames = 0
     for i, (t0, t1, s0, s1, mode, z0, z1, fx, fy) in enumerate(SHOTS_PLAN, 1):
         dur_t, dur_s = t1 - t0, abs(s1 - s0)
-        nframes = round(dur_t * FPS)
+        # cumulative rounding: every cut lands exactly on its voice-pause time, no drift
+        nframes = round(t1 * FPS) - round(t0 * FPS)
+        total_frames += nframes
         rev = ",reverse" if s1 < s0 else ""
         lo = min(s0, s1)
         stretch = dur_t / dur_s  # >1 slo-mo, <1 speed-up; fps= duplicates/drops to fill
@@ -69,62 +71,23 @@ def render_shots():
               f"setpts=(PTS-STARTPTS)*{stretch:.6f},fps={FPS},"
               f"scale=2160:3840:flags=lanczos,"
               f"zoompan=z='{zexpr}':x='{xexpr}':y='{yexpr}':d=1:s=1080x1920:fps={FPS},"
-              f"setpts=N/({FPS}*TB),trim=end_frame={nframes},fps={FPS}")
+              f"setpts=N/({FPS}*TB),tpad=stop_mode=clone:stop_duration=1,trim=end_frame={nframes},fps={FPS}")
         out = SHOTS / f"shot{i:02d}.mp4"; files.append(out)
         if out.exists() and out.stat().st_size > 10000:
             continue  # cached from a previous run (delete /tmp/reel1/shots to force)
         run([str(FF), "-y", "-v", "error", "-i", str(SRC), "-vf", vf,
              "-c:v", "libx264", "-preset", "veryfast", "-crf", "14",
              "-pix_fmt", "yuv420p", "-an", str(out)])
-    lst = TMP / "concat.txt"
-    lst.write_text("".join(f"file '{f}'\n" for f in files))
-    run([str(FF), "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
-         "-c", "copy", TMP / "picture.mov"])
-    print(f"picture: {nframes} frames/shot ok -> {TMP/'picture.mov'}")
-
-# ---------------- text overlays (PIL PNGs, 1080x1920 transparent) ----------------
-def text_img(name, lines, y_top):
-    """lines: (text, size, color, spacing_after)"""
-    img = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    y = y_top
-    for text, size, color, after in lines:
-        f = ImageFont.truetype(FONT, size)
-        bbox = d.textbbox((0, 0), text, font=f, stroke_width=5)
-        while bbox[2] - bbox[0] > 1000 and size > 24:  # auto-fit inside the frame
-            size -= 4; f = ImageFont.truetype(FONT, size)
-            bbox = d.textbbox((0, 0), text, font=f, stroke_width=5)
-        w = bbox[2] - bbox[0]
-        d.text(((1080 - w) / 2, y), text, font=f, fill=color, stroke_width=5,
-               stroke_fill=(0, 0, 0, 220))
-        y += (bbox[3] - bbox[1]) + after
-    p = OVL / name; img.save(p); return p
-
-def pill_img(name, text, size=44):
-    img = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    f = ImageFont.truetype(FONT, size)
-    bbox = d.textbbox((0, 0), text, font=f)
-    w, h = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    x0, y0 = 54, 150
-    d.rounded_rectangle([x0, y0, x0 + w + 56, y0 + h + 34], radius=26, fill=(0, 0, 0, 165))
-    d.text((x0 + 28, y0 + 16), text, font=f, fill=(255, 255, 255, 255))
-    p = OVL / name; img.save(p); return p
-
-def overlays():
-    return [
-        # (png, t_in, t_out)
-        (text_img("hook.png", [
-            ("INSIDE A", 72, (255, 255, 255, 255), 10),
-            ("MECHANICAL PENCIL", 72, (255, 255, 255, 255), 18),
-            ("watch the tiny gold jaws", 46, (255, 196, 0, 255), 0)], 210), 0.0, 3.35),
-        (pill_img("p_jaws.png", "THE GOLD CLUTCH JAWS"), 8.80, 12.95),
-        (pill_img("p_click.png", "ONE CLICK"), 15.05, 17.85),
-        (pill_img("p_lead.png", "FRESH LEAD, EVERY CLICK"), 28.05, 31.55),
-        (text_img("cta.png", [
-            ("Save this for later", 64, (255, 255, 255, 255), 14),
-            ("Follow for more inside-the-object breakdowns", 36, (255, 196, 0, 255), 0)], 980), 41.55, 45.60),
-    ]
+    # concat FILTER (not demuxer copy): demuxer concat dropped 5 frames at the
+    # joins (1370 -> 1365), which would drift cuts off the voice pauses.
+    inputs = []
+    for f in files: inputs += ["-i", str(f)]
+    links = "".join(f"[{i}:v]" for i in range(len(files)))
+    fc = f"{links}concat=n={len(files)}:v=1:a=0,fps={FPS},setpts=N/({FPS}*TB)[vout]"
+    run([str(FF), "-y", "-v", "error"] + inputs +
+        ["-filter_complex", fc, "-map", "[vout]", "-c:v", "libx264", "-preset", "veryfast",
+         "-crf", "14", "-pix_fmt", "yuv420p", "-r", str(FPS), TMP / "picture.mov"])
+    print(f"picture: {total_frames} frames ({total_frames/FPS:.3f}s) -> {TMP/'picture.mov'}")
 
 # ---------------- synthesized SFX ----------------
 SR = 48000
@@ -170,12 +133,6 @@ def sweep_noise(dur, f0, f1, seed=11):
     return out * np.hanning(min(n, len(out)))[:n] * 2.2
 
 def whoosh(): return sweep_noise(0.38, 380, 3400, 5)
-def riser(dur):
-    n = int(dur * SR); t = np.arange(n) / SR
-    f = 170 * (660 / 170) ** (t / dur); ph = np.cumsum(2 * np.pi * f / SR)
-    return (sweep_noise(dur, 300, 4200, 9) * (0.25 + 0.75 * t / dur)
-            + np.sin(ph) * 0.16 * (t / dur)) * env(n, 0.05)
-
 def build_sfx_mix():
     voice_pcm = TMP / "voice48.wav"
     run([str(FF), "-y", "-v", "error", "-i", str(ROOT / "inputs/1.wav"),
@@ -184,18 +141,18 @@ def build_sfx_mix():
         voice = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float64) / 32768
     voice = voice.reshape(-1, 2)
     mix = voice.copy()
+    SFX_SCALE = 0.5  # v2: sound effects reduced to half level, risers removed
     def add(sig, at, gain):
         sig = sig / (np.max(np.abs(sig)) + 1e-9)  # peak-normalize every SFX first
         i = int(at * SR); n = min(len(sig), len(mix) - i)
         if n <= 0: return
-        mix[i:i + n] += (sig[:n] * gain)[:, None]
+        mix[i:i + n] += (sig[:n] * gain * SFX_SCALE)[:, None]
     add(click(), 0.00, 0.30)
-    add(riser(3.3), 0.05, 0.10)
     add(whoosh(), 3.40, 0.38); add(whoosh(), 6.10, 0.25)
     add(click(), 8.75, 0.55)
     add(pop(), 13.00, 0.50); add(click(), 15.00, 0.35)
     add(click(), 17.90, 0.70)
-    add(riser(0.9), 22.10, 0.18); add(boom(), 23.00, 0.45)
+    add(boom(), 23.00, 0.45)
     add(whoosh(), 25.60, 0.30); add(click(), 28.00, 0.45)
     add(click(), 31.60, 0.55); add(boom(), 32.20, 0.65)
     add(whoosh(), 36.40, 0.38)
@@ -236,23 +193,11 @@ def master_audio(mix_wav):
 # ---------------- final assembly ----------------
 def assemble(mix_wav):
     mix_wav = master_audio(mix_wav)
-    ovs = overlays()
-    bar_idx = len(ovs) + 1; audio_idx = len(ovs) + 2
-    inputs = ["-i", str(TMP / "picture.mov")]
-    for png, _, _ in ovs: inputs += ["-loop", "1", "-framerate", str(FPS), "-i", str(png)]
-    inputs += ["-f", "lavfi", "-i", f"color=c=white:s=1080x7:r={FPS}"]  # progress bar source
-    inputs += ["-i", str(mix_wav)]
-    fc = "[0:v]eq=saturation=1.15:contrast=1.06:brightness=0.01,unsharp=5:5:0.55:5:5:0.0[v0]"
-    cur = "v0"
-    for k, (_, a, b) in enumerate(ovs, 1):
-        fc += (f";[{k}:v]fade=t=in:st={a}:d=0.25:alpha=1,fade=t=out:st={max(a, b-0.25)}:d=0.25:alpha=1[ov{k}]")
-        fc += f";[{cur}][ov{k}]overlay=0:0:enable='between(t,{a},{b})'[v{k}]"
-        cur = f"v{k}"
-    # slim progress bar just above the IG bottom UI zone (last ~650px avoided);
-    # drawbox w is not per-frame evaluated, so animate via scale eval=frame instead
-    fc += f";[{bar_idx}:v]scale=w='1080*t/{TOTAL}':h=7:eval=frame[bar]"
-    fc += f";[{cur}][bar]overlay=0:1252:format=rgb[vout]"
-    fc += f";[{audio_idx}:a]alimiter=limit=0.79:level=false[aout]"  # already mastered to -14 LUFS
+    # v2: no caption/text overlays, no progress bar — clean picture + synced voice only.
+    # Both inputs start at t=0; picture is frame-counted to the same 45.65s timeline.
+    inputs = ["-i", str(TMP / "picture.mov"), "-i", str(mix_wav)]
+    fc = ("[0:v]eq=saturation=1.15:contrast=1.06:brightness=0.01,unsharp=5:5:0.55:5:5:0.0[vout];"
+          "[1:a]alimiter=limit=0.79:level=false[aout]")  # already mastered to -14 LUFS
     OUT.parent.mkdir(exist_ok=True)
     run([str(FF), "-y", "-v", "error"] + inputs +
         ["-filter_complex", fc, "-map", "[vout]", "-map", "[aout]",
