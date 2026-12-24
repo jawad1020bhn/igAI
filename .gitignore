@@ -1,0 +1,10 @@
+# Local plug-in installs (recreate with: bash plug-ins/install.sh --runtime)
+/plug-ins/.install-*/
+/plug-ins/toolkit/node_modules/
+
+# Python / editor
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
