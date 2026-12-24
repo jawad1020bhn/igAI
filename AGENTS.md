@@ -20,7 +20,7 @@ This repo holds the motion plug-ins and agent skills installed from
   (HyperFrames CLI 0.10.10, Playwright, `@sparticuz/chromium`). `node_modules/` is local/ignored.
 - `.agents/skills/` — checked-in skills: `blue-grid`, `claude-reel-maker`, `glow-world`,
   `red-relief`, `remotion-best-practices`. Locked in `skills-lock.json`.
-- `plug-ins/README.md` — upstream install guide (adapted links for igAI). Read it first.
+- `plug-ins/README.md` — upstream install guide, verbatim from content-plug. Read it first.
 
 ## Install / verify
 
